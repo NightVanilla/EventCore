@@ -80,10 +80,9 @@ public class EventCore extends JavaPlugin {
 
         if (getConfig().getBoolean("Messages.Actionbar.Enabled")) {
             Scheduler.timerAsync(() -> {
+                String raw = getConfig().getString("Messages.Actionbar.Message", "&aYou are playing the best Event!");
                 for (Player player : Bukkit.getOnlinePlayers()) {
-                    String raw = getConfig().getString("Messages.Actionbar.Message", "&aYou are playing the best Event!");
                     String parsed = PlaceholderAPI.setPlaceholders(player, raw);
-
                     player.sendActionBar(MessageUtil.translateColorCodes(parsed));
                 }
             }, 0, 20);

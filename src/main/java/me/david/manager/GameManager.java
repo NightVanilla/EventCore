@@ -57,45 +57,36 @@ public class GameManager {
 
             Bukkit.getPluginManager().callEvent(new GameTimerTickEvent(current));
 
-            for (Player player : Bukkit.getOnlinePlayers()) {
-                if (current > 0) {
-                    String color = EventCore.getInstance().getConfig().getString("Messages.StartTimer.Colors." + current + "sec");
-                    String timerText = color + current + "§7";
-
-                    var replacements = Map.of(
-                            "%timer%", MessageUtil.translateColorCodes(timerText),
-                            "%prefix%", MessageUtil.getPrefix()
-                    );
-
-                    player.sendMessage(
-                            MessageUtil.getPrefix().append(
-                                    MessageUtil.format("Messages.StartTimer.Message", replacements)
-                            )
-                    );
-
-                    Title title = Title.title(
-                            MessageUtil.format("Messages.StartTimer.Title", replacements),
-                            MessageUtil.format("Messages.StartTimer.SubTitle", replacements)
-                    );
+            if (current > 0) {
+                String color = EventCore.getInstance().getConfig().getString("Messages.StartTimer.Colors." + current + "sec", "");
+                Component prefix = MessageUtil.getPrefix();
+                var replacements = Map.of(
+                        "%timer%", MessageUtil.translateColorCodes(color + current + "§7"),
+                        "%prefix%", prefix
+                );
+                Component message = prefix.append(MessageUtil.format("Messages.StartTimer.Message", replacements));
+                Title title = Title.title(
+                        MessageUtil.format("Messages.StartTimer.Title", replacements),
+                        MessageUtil.format("Messages.StartTimer.SubTitle", replacements)
+                );
+                for (Player player : Bukkit.getOnlinePlayers()) {
+                    player.sendMessage(message);
                     player.showTitle(title);
-
                     player.playSound(player.getLocation(), Sound.ENTITY_CHICKEN_EGG, 5, 5);
-                } else {
-                    player.sendMessage(
-                            MessageUtil.getPrefix().append(MessageUtil.get("Messages.Start.Message"))
-                    );
-
-                    Title title = Title.title(
-                            MessageUtil.get("Messages.Start.Title"),
-                            MessageUtil.get("Messages.Start.SubTitle")
-                    );
+                }
+                timer.decrementAndGet();
+            } else {
+                Component message = MessageUtil.getPrefix().append(MessageUtil.get("Messages.Start.Message"));
+                Title title = Title.title(
+                        MessageUtil.get("Messages.Start.Title"),
+                        MessageUtil.get("Messages.Start.SubTitle")
+                );
+                for (Player player : Bukkit.getOnlinePlayers()) {
+                    player.sendMessage(message);
                     player.showTitle(title);
-
                     player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 5, 5);
                 }
-            }
 
-            if (current <= 0) {
                 for (World world : Bukkit.getWorlds()) {
                     world.setDifficulty(Difficulty.HARD);
                 }
@@ -117,8 +108,6 @@ public class GameManager {
                     startTask.cancel();
                     startTask = null;
                 }
-            } else {
-                timer.decrementAndGet();
             }
         }, 0, 20);
 
@@ -162,24 +151,20 @@ public class GameManager {
         stopInGameTimer();
         stopAllTimers();
 
+        Component prefix = MessageUtil.getPrefix();
         var replacements = Map.of(
                 "%winner%", MessageUtil.translateColorCodes(winner),
-                "%prefix%", MessageUtil.getPrefix()
+                "%prefix%", prefix
+        );
+        Component stopMessage = prefix.append(MessageUtil.format("Messages.Stop.Message", replacements));
+        Title stopTitle = Title.title(
+                MessageUtil.format("Messages.Stop.Title", replacements),
+                MessageUtil.format("Messages.Stop.SubTitle", replacements)
         );
 
         for (Player player : Bukkit.getOnlinePlayers()) {
-            player.sendMessage(
-                    MessageUtil.getPrefix().append(
-                            MessageUtil.format("Messages.Stop.Message", replacements)
-                    )
-            );
-
-            Title title = Title.title(
-                    MessageUtil.format("Messages.Stop.Title", replacements),
-                    MessageUtil.format("Messages.Stop.SubTitle", replacements)
-            );
-            player.showTitle(title);
-
+            player.sendMessage(stopMessage);
+            player.showTitle(stopTitle);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 5, 5);
             PlayerUtil.cleanPlayer(player);
         }
@@ -216,9 +201,10 @@ public class GameManager {
                     .replace("hh", String.format("%02d", (inGameTimer / 3600)))
                     .replace("mm", String.format("%02d", ((inGameTimer % 3600) / 60)))
                     .replace("ss", String.format("%02d", (inGameTimer % 60)));
+            Component actionBar = MessageUtil.translateColorCodes(raw);
 
             for (Player player : Bukkit.getOnlinePlayers()) {
-                player.sendActionBar(MessageUtil.translateColorCodes(raw));
+                player.sendActionBar(actionBar);
             }
         }, 0, 20);
     }
