@@ -2,6 +2,7 @@ package me.david;
 
 import lombok.Getter;
 import me.clip.placeholderapi.PlaceholderAPI;
+import me.david.api.EventCoreAPI;
 import me.david.command.impl.*;
 import me.david.listener.*;
 import me.david.manager.GameManager;
@@ -38,6 +39,7 @@ public class EventCore extends JavaPlugin {
         mapManager = new MapManager();
         gameManager = new GameManager();
         kitManager = new KitManager();
+        EventCoreAPI.initialize(this);
 
         new AnnouncementCommand(instance);
         new EventCommand(instance);

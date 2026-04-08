@@ -3,7 +3,6 @@ package me.david.listener;
 import me.david.EventCore;
 import me.david.util.*;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -45,7 +44,7 @@ public class PlayerJoinListener implements Listener {
             UpdateChecker updateChecker = new UpdateChecker(EventCore.getInstance(), "DavidArchive", "EventCore");
             updateChecker.check();
 
-            Bukkit.getScheduler().runTaskLater(EventCore.getInstance(), () -> {
+            Scheduler.wait(() -> {
                 if (updateChecker.isHasUpdate()) {
                     player.sendMessage(Component.empty());
                     player.sendMessage(MessageUtil.getPrefix().append(MessageUtil.translateColorCodes("You're running an outdated version of EventCore. Please update to the latest version:")));

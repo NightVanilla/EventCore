@@ -15,7 +15,6 @@ import org.bukkit.*;
 import org.bukkit.entity.Player;
 
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Getter
@@ -213,7 +212,7 @@ public class GameManager {
 
             Bukkit.getPluginManager().callEvent(new InGameTimerTickEvent(inGameTimer));
 
-            String raw = Objects.requireNonNull(EventCore.getInstance().getConfig().getString("Settings.IngameTimer.Format"))
+            String raw = EventCore.getInstance().getConfig().getString("Settings.IngameTimer.Format", "hh:mm:ss")
                     .replace("hh", String.format("%02d", (inGameTimer / 3600)))
                     .replace("mm", String.format("%02d", ((inGameTimer % 3600) / 60)))
                     .replace("ss", String.format("%02d", (inGameTimer % 60)));
