@@ -1,6 +1,5 @@
 package me.david.util;
 
-import me.david.EventCore;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -9,37 +8,35 @@ import java.util.List;
 
 public class AutoBroadcast implements Runnable {
 
-    private final List<String> messages;
     private int index = 0;
-
-    public AutoBroadcast() {
-        messages = EventCore.getInstance().getConfig().getStringList("AutoBroadcast.Messages");
-    }
 
     @Override
     public void run() {
-        if (!(EventCore.getInstance().getConfig().getBoolean("AutoBroadcast.Enabled")) || messages.isEmpty()) {
-            return;
-        }
+        if (!ConfigCache.autoBroadcastEnabled) return;
+
+        final List<String> messages = ConfigCache.autoBroadcastMessages;
+        if (messages.isEmpty()) return;
 
         if (index >= messages.size()) {
             index = 0;
         }
 
-        String message = messages.get(index);
-        if (EventCore.getInstance().getConfig().getBoolean("AutoBroadcast.UseBroadcastCommand")) {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), EventCore.getInstance().getConfig().getString("AutoBroadcast.BroadcastCommand", "").replaceAll("%message%", message));
-        } else {
-            for (Player player : Bukkit.getOnlinePlayers()) {
-                player.sendMessage(Component.empty());
-                player.sendMessage(Component.empty());
-                player.sendMessage(MessageUtil.translateColorCodes(message));
-                player.sendMessage(Component.empty());
-                player.sendMessage(Component.empty());
-            }
+        final String message = messages.get(index++);
+        if (ConfigCache.autoBroadcastUseCommand) {
+            final String command = ConfigCache.autoBroadcastCommand.replace("%message%", message);
+            Scheduler.runSync(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command));
+            return;
         }
 
-        index++;
+        final Component empty = Component.empty();
+        final Component body = MessageUtil.translateColorCodes(message);
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            player.sendMessage(empty);
+            player.sendMessage(empty);
+            player.sendMessage(body);
+            player.sendMessage(empty);
+            player.sendMessage(empty);
+        }
     }
 
 }
