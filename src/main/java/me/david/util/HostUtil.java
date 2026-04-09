@@ -7,7 +7,6 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.LinkedList;
-import java.util.Objects;
 
 @UtilityClass
 public class HostUtil {
@@ -20,8 +19,10 @@ public class HostUtil {
 
     public void giveHost(final @NotNull Player player) {
         if (EventCore.getInstance().getConfig().getBoolean("Settings.HostRank.Enabled") && host.isEmpty()) {
-            if (player.hasPermission(Objects.requireNonNull(EventCore.getInstance().getConfig().getString("Settings.HostRank.Permission"),"event.host"))) {
-                String command = Objects.requireNonNull(EventCore.getInstance().getConfig().getString("Settings.HostRank.JoinCommand").replaceAll("%player%", player.getName()), "event.host");
+            String permission = EventCore.getInstance().getConfig().getString("Settings.HostRank.Permission", "event.host");
+            if (player.hasPermission(permission)) {
+                String rawCommand = EventCore.getInstance().getConfig().getString("Settings.HostRank.JoinCommand", "");
+                String command = rawCommand.replaceAll("%player%", player.getName());
                 Scheduler.dispatchCommand(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command));
             }
             host.add(player);
@@ -30,8 +31,11 @@ public class HostUtil {
 
     public void removeHost(final @NotNull Player player) {
         if (EventCore.getInstance().getConfig().getBoolean("Settings.HostRank.Enabled")) {
-            if (player.hasPermission(Objects.requireNonNull(EventCore.getInstance().getConfig().getString("Settings.HostRank.Permission"),"event.host")) && isHost(player)) {
-                Scheduler.dispatchCommand(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), Objects.requireNonNull(EventCore.getInstance().getConfig().getString("Settings.HostRank.QuitCommand").replaceAll("%player%", player.getName()), "event.host")));
+            String permission = EventCore.getInstance().getConfig().getString("Settings.HostRank.Permission", "event.host");
+            if (player.hasPermission(permission) && isHost(player)) {
+                String rawCommand = EventCore.getInstance().getConfig().getString("Settings.HostRank.QuitCommand", "");
+                String command = rawCommand.replaceAll("%player%", player.getName());
+                Scheduler.dispatchCommand(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command));
             }
             host.remove(player);
         }

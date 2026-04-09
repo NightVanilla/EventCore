@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+
 public class ReviveCommand extends BukkitCommand {
 
     public ReviveCommand() {
@@ -55,10 +56,8 @@ public class ReviveCommand extends BukkitCommand {
             list.add("*");
         }
 
-        try {
-            Collections.sort(list);
-        } catch (Exception ignored) { }
-        return list.stream().filter(content -> content.toLowerCase().startsWith(args[args.length - 1].toLowerCase())).sorted().toList();
+        Collections.sort(list);
+        return list.stream().filter(content -> content.toLowerCase().startsWith(args[args.length - 1].toLowerCase())).toList();
     }
 
 }

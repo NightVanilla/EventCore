@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
 @UtilityClass
 public class MessageUtil {
 
+    private static final Pattern HEX_PATTERN = Pattern.compile("&#([A-Fa-f0-9]{6})");
+
     public Component get(@NotNull String key) {
         return translateColorCodes(EventCore.getInstance().getConfig().getString(key, ""));
     }
@@ -36,8 +38,7 @@ public class MessageUtil {
     @NotNull
     public Component translateColorCodes(@NotNull String message) {
         message = message.replaceAll("&([0-9a-fk-or])", "§$1");
-        Pattern pattern = Pattern.compile("&#([A-Fa-f0-9]{6})");
-        Matcher matcher = pattern.matcher(message);
+        Matcher matcher = HEX_PATTERN.matcher(message);
         StringBuilder buffer = new StringBuilder();
 
         while (matcher.find()) {

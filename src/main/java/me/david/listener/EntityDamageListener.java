@@ -6,7 +6,6 @@ import org.bukkit.WorldBorder;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.util.Vector;
 
@@ -15,7 +14,7 @@ public class EntityDamageListener implements Listener {
     @EventHandler
     public void onEntityDamage(EntityDamageEvent event) {
         if (EventCore.getInstance().getConfig().getBoolean("Settings.DisableFallDamage", true)) {
-            if (event.getCause() == EntityDamageByEntityEvent.DamageCause.FALL) {
+            if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
                 event.setCancelled(true);
                 return;
             }
@@ -29,7 +28,7 @@ public class EntityDamageListener implements Listener {
         if (!(event.getEntity() instanceof Player player)) return;
 
         if (EventCore.getInstance().getConfig().getBoolean("Settings.WorldBorder.Boost.Enabled")) {
-            if (event.getCause() == EntityDamageByEntityEvent.DamageCause.SUFFOCATION) {
+            if (event.getCause() == EntityDamageEvent.DamageCause.SUFFOCATION) {
                 World world = player.getWorld();
                 WorldBorder worldBorder = world.getWorldBorder();
                 if (!(worldBorder.isInside(player.getLocation()))) {

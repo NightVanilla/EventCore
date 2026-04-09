@@ -2,6 +2,7 @@ package me.david;
 
 import lombok.Getter;
 import me.clip.placeholderapi.PlaceholderAPI;
+import me.david.api.EventCoreAPI;
 import me.david.command.impl.*;
 import me.david.listener.*;
 import me.david.manager.GameManager;
@@ -38,6 +39,7 @@ public class EventCore extends JavaPlugin {
         mapManager = new MapManager();
         gameManager = new GameManager();
         kitManager = new KitManager();
+        EventCoreAPI.initialize(this);
 
         new AnnouncementCommand(instance);
         new EventCommand(instance);
@@ -78,10 +80,9 @@ public class EventCore extends JavaPlugin {
 
         if (getConfig().getBoolean("Messages.Actionbar.Enabled")) {
             Scheduler.timerAsync(() -> {
+                String raw = getConfig().getString("Messages.Actionbar.Message", "&aYou are playing the best Event!");
                 for (Player player : Bukkit.getOnlinePlayers()) {
-                    String raw = getConfig().getString("Messages.Actionbar.Message", "&aYou are playing the best Event!");
                     String parsed = PlaceholderAPI.setPlaceholders(player, raw);
-
                     player.sendActionBar(MessageUtil.translateColorCodes(parsed));
                 }
             }, 0, 20);
