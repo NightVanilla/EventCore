@@ -1,25 +1,22 @@
 package me.david.listener;
 
-import me.david.EventCore;
+import me.david.util.ConfigCache;
 import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
 public class PlayerTeleportListener implements Listener {
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onPlayerTeleport(PlayerTeleportEvent event) {
-        final Location to = event.getTo();
-        final World world = to.getWorld();
+        if (!ConfigCache.borderDisableEnderPearls) return;
+        if (event.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL) return;
 
-        if (EventCore.getInstance().getConfig().getBoolean("Settings.WorldBorder.DisableEnderPeals")) {
-            if (event.getCause() == PlayerTeleportEvent.TeleportCause.ENDER_PEARL) {
-                if (!(world.getWorldBorder().isInside(to))) {
-                    event.setCancelled(true);
-                }
-            }
+        final Location to = event.getTo();
+        if (to == null) return;
+        if (!to.getWorld().getWorldBorder().isInside(to)) {
+            event.setCancelled(true);
         }
     }
 

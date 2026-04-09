@@ -1,6 +1,6 @@
 package me.david.listener;
 
-import me.david.EventCore;
+import me.david.util.ConfigCache;
 import me.david.util.HostUtil;
 import me.david.util.MessageUtil;
 import net.kyori.adventure.text.Component;
@@ -19,8 +19,9 @@ public class PlayerQuitListener implements Listener {
 
         HostUtil.removeHost(player);
 
-        if (EventCore.getInstance().getConfig().getBoolean("Messages.PlayerQuit.Enabled")) {
-            Component message = MessageUtil.format("Messages.PlayerQuit.Message", Map.of("%player%", Component.text(player.getName())));
+        if (ConfigCache.playerQuitMessageEnabled) {
+            Component message = MessageUtil.format("Messages.PlayerQuit.Message",
+                    Map.of("%player%", Component.text(player.getName())));
             event.quitMessage(message);
         } else {
             event.quitMessage(Component.empty());

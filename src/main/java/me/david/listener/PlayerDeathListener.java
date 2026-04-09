@@ -1,6 +1,6 @@
 package me.david.listener;
 
-import me.david.EventCore;
+import me.david.util.ConfigCache;
 import me.david.util.MessageUtil;
 import me.david.util.PlayerUtil;
 import net.kyori.adventure.text.Component;
@@ -23,16 +23,16 @@ public class PlayerDeathListener implements Listener {
             return;
         }
 
-        if (EventCore.getInstance().getConfig().getBoolean("Messages.PlayerDeath.Enabled")) {
-            if (player.getKiller() != null) {
+        if (ConfigCache.playerDeathMessageEnabled) {
+            final Player killer = player.getKiller();
+            if (killer != null) {
                 event.deathMessage(MessageUtil.format("Messages.PlayerDeath.Message1", Map.of(
-                                "%player%", Component.text(player.getName()),
-                                "%killer%", Component.text(player.getKiller().getName()))
-                ));
+                        "%player%", Component.text(player.getName()),
+                        "%killer%", Component.text(killer.getName())
+                )));
             } else {
-                event.deathMessage(MessageUtil.format(
-                        "Messages.PlayerDeath.Message2", Map.of("%player%", Component.text(player.getName()))
-                ));
+                event.deathMessage(MessageUtil.format("Messages.PlayerDeath.Message2",
+                        Map.of("%player%", Component.text(player.getName()))));
             }
         } else {
             event.deathMessage(Component.empty());

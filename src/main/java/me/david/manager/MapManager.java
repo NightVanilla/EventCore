@@ -5,74 +5,116 @@ import me.david.EventCore;
 import me.david.api.events.map.MapDropEvent;
 import me.david.api.events.map.MapResetEvent;
 import me.david.api.events.map.SpawnLocationChangeEvent;
+import me.david.util.ConfigCache;
 import me.david.util.LocationUtil;
 import me.david.util.Scheduler;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.WorldBorder;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.logging.Logger;
 
 @Getter
 public class MapManager {
 
-    private Location spawnLocation;
+    private static final Logger LOGGER = Logger.getLogger("MapManager");
+
+    private volatile @Nullable Location spawnLocation;
 
     public MapManager() {
-        Scheduler.wait(() -> spawnLocation = LocationUtil.fromString(EventCore.getInstance().getConfig().getString("Settings.SpawnLocation", "world/0/200/0")), 2);
+        // Attempt an immediate load – on a normal plugin enable the world is already
+        // loaded, so the eager attempt avoids the 2-tick window where callers would
+        // otherwise see a null spawn location. Fall back to a scheduled retry if the
+        // world is not yet available (e.g. delayed world loads from other plugins).
+        if (!loadSpawnLocation()) {
+            Scheduler.wait(() -> loadSpawnLocation(), 2);
+        }
+    }
+
+    private boolean loadSpawnLocation() {
+        final Location location = LocationUtil.fromString(ConfigCache.spawnLocationRaw);
+        if (location == null) {
+            return false;
+        }
+        spawnLocation = location;
+        return true;
     }
 
     public void saveSpawnLocation(@NotNull final Player player) {
-        Location oldLocation = spawnLocation;
-        Location newLocation = player.getLocation();
+        final Location oldLocation = spawnLocation;
+        final Location newLocation = player.getLocation();
 
-        SpawnLocationChangeEvent spawnLocationChangeEvent = new SpawnLocationChangeEvent(player, newLocation, oldLocation);
+        final SpawnLocationChangeEvent spawnLocationChangeEvent =
+                new SpawnLocationChangeEvent(player, newLocation, oldLocation);
         Bukkit.getPluginManager().callEvent(spawnLocationChangeEvent);
-
         if (spawnLocationChangeEvent.isCancelled()) {
             return;
         }
 
-        String location = LocationUtil.toString(spawnLocationChangeEvent.getNewLocation());
-        spawnLocation = spawnLocationChangeEvent.getNewLocation();
+        final Location resolved = spawnLocationChangeEvent.getNewLocation();
+        final String serialized = LocationUtil.toString(resolved);
+        spawnLocation = resolved;
 
-        EventCore.getInstance().getConfig().set("Settings.SpawnLocation", location);
-        EventCore.getInstance().saveConfig();
+        EventCore.getInstance().getConfig().set("Settings.SpawnLocation", serialized);
+        ConfigCache.spawnLocationRaw = serialized;
+        Scheduler.runAsync(() -> {
+            try {
+                EventCore.getInstance().saveConfig();
+            } catch (Exception e) {
+                LOGGER.warning("Failed to persist spawn location: " + e.getMessage());
+            }
+        });
     }
 
     public void drop() {
-        long borderExtra = EventCore.getInstance().getConfig().getLong("Settings.Drop.BorderExtra", 3);
-        double borderSize = spawnLocation.getWorld().getWorldBorder().getSize();
+        final Location spawn = spawnLocation;
+        if (spawn == null) return;
 
-        MapDropEvent mapDropEvent = new MapDropEvent(spawnLocation, borderSize);
+        final World world = spawn.getWorld();
+        if (world == null) return;
+
+        final WorldBorder border = world.getWorldBorder();
+        final double borderSize = border.getSize();
+        final long borderExtra = ConfigCache.dropBorderExtra;
+
+        final MapDropEvent mapDropEvent = new MapDropEvent(spawn, borderSize);
         Bukkit.getPluginManager().callEvent(mapDropEvent);
-
         if (mapDropEvent.isCancelled()) {
             return;
         }
 
-        Location edgeMin = spawnLocation.clone().subtract(borderSize / 2D + borderExtra, 0, borderSize / 2D + borderExtra);
-        Location edgeMax = spawnLocation.clone().add(borderSize / 2D + borderExtra, 0, borderSize / 2D + borderExtra);
+        final double halfExtent = borderSize / 2D + borderExtra;
+        final Location edgeMin = spawn.clone().subtract(halfExtent, 0, halfExtent);
+        final Location edgeMax = spawn.clone().add(halfExtent, 0, halfExtent);
+        final String worldName = world.getName();
 
         Scheduler.dispatchCommand(() -> {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "/world " + spawnLocation.getWorld().getName());
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "/world " + worldName);
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "/pos1 " + edgeMin.getBlockX() + ",-63," + edgeMin.getBlockZ());
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "/pos2 " + edgeMax.getBlockX() + ",350," + edgeMax.getBlockZ());
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "/set 0");
-            EventCore.getInstance().getConfig().getStringList("Settings.Drop.CustomCommands").forEach(command ->
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1)));
+            for (String command : ConfigCache.dropCustomCommands) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1));
+            }
         });
     }
 
     public void reset() {
-        MapResetEvent mapResetEvent = new MapResetEvent();
+        final MapResetEvent mapResetEvent = new MapResetEvent();
         Bukkit.getPluginManager().callEvent(mapResetEvent);
-
         if (mapResetEvent.isCancelled()) {
             return;
         }
 
-        Scheduler.dispatchCommand(() -> EventCore.getInstance().getConfig().getStringList("Settings.MapReset.Commands").forEach(command ->
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1))));
+        Scheduler.dispatchCommand(() -> {
+            for (String command : ConfigCache.mapResetCommands) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1));
+            }
+        });
     }
 
 }

@@ -7,13 +7,17 @@ import me.david.api.events.kit.KitEnableEvent;
 import me.david.api.events.kit.KitGiveEvent;
 import me.david.api.events.kit.KitSaveEvent;
 import me.david.util.MessageUtil;
+import me.david.util.Scheduler;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
@@ -21,9 +25,10 @@ import java.util.logging.Logger;
 @Getter
 public class KitManager {
 
-    // Mio - All of these changes can be seen as a temporary fix – the plan for the future is still to rewrite the entire class.
+    private static final Logger LOGGER = Logger.getLogger("KitManager");
 
-    private final Logger LOGGER = Logger.getLogger("KitManager");
+    /** Player inventory is 36 main slots + 4 armor + 1 offhand = 41 slots. */
+    private static final int INVENTORY_SLOTS = 41;
 
     private volatile String enabledKit = "default";
     private final Map<String, Map<Integer, ItemStack>> kits = new ConcurrentHashMap<>();
@@ -33,18 +38,19 @@ public class KitManager {
     }
 
     public void give(@NotNull final Player player) {
-        Map<Integer, ItemStack> kitItems = kits.get(enabledKit);
+        final Map<Integer, ItemStack> kitItems = kits.get(enabledKit);
         if (kitItems == null || kitItems.isEmpty()) return;
 
-        KitGiveEvent kitGiveEvent = new KitGiveEvent(player, enabledKit);
+        final KitGiveEvent kitGiveEvent = new KitGiveEvent(player, enabledKit);
         Bukkit.getPluginManager().callEvent(kitGiveEvent);
         if (kitGiveEvent.isCancelled()) return;
 
-        player.getInventory().clear();
-        player.getInventory().setArmorContents(null);
+        final PlayerInventory inventory = player.getInventory();
+        inventory.clear();
+        inventory.setArmorContents(null);
 
         for (Map.Entry<Integer, ItemStack> entry : kitItems.entrySet()) {
-            player.getInventory().setItem(entry.getKey(), entry.getValue());
+            inventory.setItem(entry.getKey(), entry.getValue());
         }
     }
 
@@ -60,15 +66,17 @@ public class KitManager {
             final ConfigurationSection kitSection = section.getConfigurationSection(kitName);
             if (kitSection == null) continue;
 
-            final Map<Integer, ItemStack> map = new ConcurrentHashMap<>();
+            final Map<Integer, ItemStack> map = new HashMap<>();
             for (String key : kitSection.getKeys(false)) {
                 try {
                     int slot = Integer.parseInt(key);
                     ItemStack item = kitSection.getItemStack(key);
                     if (item != null) map.put(slot, item.clone());
-                } catch (NumberFormatException ignored) {}
+                } catch (NumberFormatException ignored) {
+                    // non-numeric keys (e.g. "-" placeholder) are skipped
+                }
             }
-            kits.put(kitName, map);
+            kits.put(kitName, Map.copyOf(map));
         }
         LOGGER.info("Loaded " + kits.size() + " kits into memory.");
     }
@@ -80,23 +88,25 @@ public class KitManager {
 
         try {
             final FileConfiguration config = EventCore.getInstance().getConfig();
+            config.set("Kits.Kits." + kit, null);
             final ConfigurationSection kitSection = config.createSection("Kits.Kits." + kit);
 
-            Map<Integer, ItemStack> cacheMap = new ConcurrentHashMap<>();
-            for (int i = 0; i < 41; i++) {
-                ItemStack item = player.getInventory().getItem(i);
-                if (item != null) {
+            final Map<Integer, ItemStack> cacheMap = new HashMap<>();
+            final PlayerInventory inventory = player.getInventory();
+            for (int i = 0; i < INVENTORY_SLOTS; i++) {
+                final ItemStack item = inventory.getItem(i);
+                if (item != null && !item.getType().isAir()) {
                     kitSection.set(String.valueOf(i), item);
                     cacheMap.put(i, item.clone());
                 }
             }
 
-            kits.put(kit, cacheMap);
-            EventCore.getInstance().saveConfig();
+            kits.put(kit, Map.copyOf(cacheMap));
+            saveConfigAsync();
 
-            player.sendMessage(MessageUtil.getPrefix() + "§aKit saved & cached!");
+            player.sendMessage(MessageUtil.getPrefix().append(Component.text("§aKit saved & cached!")));
         } catch (Exception e) {
-            player.sendMessage(MessageUtil.getPrefix() + "§cFailed to save kit!");
+            player.sendMessage(MessageUtil.getPrefix().append(Component.text("§cFailed to save kit!")));
             LOGGER.warning("[KitManager] Failed to save kit: " + kit + " :" + e.getMessage());
         }
     }
@@ -114,7 +124,7 @@ public class KitManager {
 
         enabledKit = kit;
         EventCore.getInstance().getConfig().set("Kits.EnabledKit", kit);
-        EventCore.getInstance().saveConfig();
+        saveConfigAsync();
 
         Bukkit.getOnlinePlayers().forEach(this::give);
     }
@@ -126,6 +136,16 @@ public class KitManager {
 
         kits.remove(kit);
         EventCore.getInstance().getConfig().set("Kits.Kits." + kit, null);
-        EventCore.getInstance().saveConfig();
+        saveConfigAsync();
+    }
+
+    private void saveConfigAsync() {
+        Scheduler.runAsync(() -> {
+            try {
+                EventCore.getInstance().saveConfig();
+            } catch (Exception e) {
+                LOGGER.warning("[KitManager] Failed to persist config: " + e.getMessage());
+            }
+        });
     }
 }

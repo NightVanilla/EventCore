@@ -8,16 +8,17 @@ import org.bukkit.event.block.BlockBreakEvent;
 
 public class BlockBreakListener implements Listener {
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
         final Player player = event.getPlayer();
 
         if (player.hasPermission("event.bypass")) {
-            event.setCancelled(false);
             return;
         }
 
-        event.setCancelled(!(EventCore.getInstance().getGameManager().isRunning()));
+        if (!EventCore.getInstance().getGameManager().isRunning()) {
+            event.setCancelled(true);
+        }
     }
 
 }

@@ -12,8 +12,10 @@ import me.david.util.*;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.GameRule;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,67 +27,66 @@ public class EventCore extends JavaPlugin {
 
     @Getter
     private static EventCore instance;
+
     private MapManager mapManager;
     private GameManager gameManager;
     private KitManager kitManager;
+    private UpdateChecker updateChecker;
 
     @Override
     public void onEnable() {
-        saveDefaultConfig();
         instance = this;
 
-        new UpdateChecker(instance, "DavidArchive", "EventCore").check();
+        saveDefaultConfig();
+        ConfigCache.reload();
+        BorderUtil.reload();
+
+        updateChecker = new UpdateChecker(this, "DavidArchive", "EventCore");
+        updateChecker.check();
 
         mapManager = new MapManager();
         gameManager = new GameManager();
         kitManager = new KitManager();
         EventCoreAPI.initialize(this);
 
-        new AnnouncementCommand(instance);
-        new EventCommand(instance);
-        new KitCommand(instance);
+        new AnnouncementCommand(this);
+        new EventCommand(this);
+        new KitCommand(this);
         new ReviveCommand();
-        new SpawnCommand(instance);
+        new SpawnCommand(this);
 
-        Bukkit.getPluginManager().registerEvents(new BlockBreakListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new BlockExplodeListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new BlockPlaceListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new CreatureSpawnListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new EntityDamageByEntityListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new EntityDamageListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new EntityExplodeListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new PlayerDeathListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new PlayerDropItemListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new PlayerInteractListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new PlayerJoinListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new PlayerPickupItemListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new PlayerQuitListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new PlayerRespawnListener(), instance);
-        Bukkit.getPluginManager().registerEvents(new PlayerTeleportListener(), instance);
+        final PluginManager pm = Bukkit.getPluginManager();
+        pm.registerEvents(new BlockBreakListener(), this);
+        pm.registerEvents(new BlockExplodeListener(), this);
+        pm.registerEvents(new BlockPlaceListener(), this);
+        pm.registerEvents(new CreatureSpawnListener(), this);
+        pm.registerEvents(new EntityDamageByEntityListener(), this);
+        pm.registerEvents(new EntityDamageListener(), this);
+        pm.registerEvents(new EntityExplodeListener(), this);
+        pm.registerEvents(new PlayerDeathListener(), this);
+        pm.registerEvents(new PlayerDropItemListener(), this);
+        pm.registerEvents(new PlayerInteractListener(), this);
+        pm.registerEvents(new PlayerJoinListener(), this);
+        pm.registerEvents(new PlayerPickupItemListener(), this);
+        pm.registerEvents(new PlayerQuitListener(), this);
+        pm.registerEvents(new PlayerRespawnListener(), this);
+        pm.registerEvents(new PlayerTeleportListener(), this);
 
-        if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
+        if (pm.getPlugin("PlaceholderAPI") != null) {
             new PlaceholderHook().register();
         }
 
+        // Border check runs async every 10 ticks (0.5s) – negligible cost, and the
+        // actual world border mutation happens on the sync scheduler.
         Scheduler.timerAsync(new BorderUtil(), 20, 10);
-        Scheduler.timerAsync(new AutoBroadcast(), 20, 20 * getConfig().getLong("AutoBroadcast.Interval", 60));
-        Scheduler.wait(() -> {
-            World world = mapManager.getSpawnLocation().getWorld();
-            world.setGameRule(GameRule.ANNOUNCE_ADVANCEMENTS, false);
-            world.setDifficulty(Difficulty.PEACEFUL);
-            world.getWorldBorder().setSize(BorderUtil.borderDefault);
-            world.getWorldBorder().setDamageBuffer(BorderUtil.borderDamageBuffer);
-            world.getWorldBorder().setDamageAmount(BorderUtil.borderDamageAmount);
-        }, 2);
 
-        if (getConfig().getBoolean("Messages.Actionbar.Enabled")) {
-            Scheduler.timerAsync(() -> {
-                String raw = getConfig().getString("Messages.Actionbar.Message", "&aYou are playing the best Event!");
-                for (Player player : Bukkit.getOnlinePlayers()) {
-                    String parsed = PlaceholderAPI.setPlaceholders(player, raw);
-                    player.sendActionBar(MessageUtil.translateColorCodes(parsed));
-                }
-            }, 0, 20);
+        // AutoBroadcast period comes from the cached config value
+        Scheduler.timerAsync(new AutoBroadcast(), 20, 20L * ConfigCache.autoBroadcastInterval);
+
+        Scheduler.wait(this::applyWorldDefaults, 2);
+
+        if (ConfigCache.actionBarEnabled) {
+            Scheduler.timerAsync(this::tickActionBar, 0, 20);
         }
 
         new Metrics(this, 28277);
@@ -93,8 +94,30 @@ public class EventCore extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (gameManager.isRunning()) {
+        if (gameManager != null && gameManager.isRunning()) {
             gameManager.stop(null);
+        }
+    }
+
+    private void applyWorldDefaults() {
+        final Location spawn = mapManager.getSpawnLocation();
+        if (spawn == null) return;
+        final World world = spawn.getWorld();
+        if (world == null) return;
+
+        world.setGameRule(GameRule.ANNOUNCE_ADVANCEMENTS, false);
+        world.setDifficulty(Difficulty.PEACEFUL);
+        world.getWorldBorder().setSize(BorderUtil.borderDefault);
+        world.getWorldBorder().setDamageBuffer(BorderUtil.borderDamageBuffer);
+        world.getWorldBorder().setDamageAmount(BorderUtil.borderDamageAmount);
+    }
+
+    private void tickActionBar() {
+        final String raw = ConfigCache.actionBarMessage;
+        final boolean papiAvailable = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI");
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            final String parsed = papiAvailable ? PlaceholderAPI.setPlaceholders(player, raw) : raw;
+            player.sendActionBar(MessageUtil.translateColorCodes(parsed));
         }
     }
 

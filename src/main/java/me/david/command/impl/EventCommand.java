@@ -3,6 +3,7 @@ package me.david.command.impl;
 import me.david.EventCore;
 import me.david.command.BukkitCommand;
 import me.david.util.BorderUtil;
+import me.david.util.ConfigCache;
 import me.david.util.MessageUtil;
 import me.david.util.Scheduler;
 import net.kyori.adventure.text.Component;
@@ -62,11 +63,17 @@ public class EventCommand extends BukkitCommand {
             }
 
             if (args[0].equalsIgnoreCase("reload")) {
-                double currentMS = System.currentTimeMillis();
+                final long startNanos = System.nanoTime();
                 plugin.reloadConfig();
-                double reloadMS = System.currentTimeMillis() - currentMS;
+                ConfigCache.reload();
+                BorderUtil.reload();
+                plugin.getKitManager().loadAllKits();
+                final double reloadMS = (System.nanoTime() - startNanos) / 1_000_000.0;
 
-                player.sendMessage(MessageUtil.getPrefix().append(MessageUtil.translateColorCodes("§aYou successfully reloaded the config within %ms%ms!").replaceText(b -> b.matchLiteral("%ms%").replacement(Component.text(String.valueOf(reloadMS))))));
+                player.sendMessage(MessageUtil.getPrefix().append(
+                        MessageUtil.translateColorCodes("§aYou successfully reloaded the config within %ms%ms!")
+                                .replaceText(b -> b.matchLiteral("%ms%")
+                                        .replacement(Component.text(String.format("%.2f", reloadMS))))));
                 return;
             }
 

@@ -8,13 +8,13 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
@@ -26,45 +26,50 @@ public class UpdateChecker {
     private final String apiUrl;
     private final String currentVer;
 
-    private String latestVer;
-    private boolean hasUpdate;
-    private String downloadUrl;
+    private volatile String latestVer;
+    private volatile boolean hasUpdate;
+    private volatile String downloadUrl;
 
-    @SuppressWarnings("deprecation")
     public UpdateChecker(JavaPlugin plugin, String owner, String repo) {
         this.plugin = plugin;
         this.apiUrl = String.format("https://api.github.com/repos/%s/%s/releases/latest", owner, repo);
-        this.currentVer = normalize(plugin.getDescription().getVersion());
+        this.currentVer = normalize(plugin.getPluginMeta().getVersion());
     }
 
-    @SuppressWarnings("deprecation")
+    /**
+     * Runs the update probe on the plugin's async scheduler. Safe to call
+     * repeatedly – subsequent calls simply refresh the cached state.
+     */
     public void check() {
-        Thread.ofVirtual().start(() -> {
-            try {
-                var connection = (HttpURLConnection) new URL(apiUrl).openConnection();
-                connection.setRequestProperty("User-Agent", "Mozilla/5.0");
-                connection.setConnectTimeout(5000);
-                connection.setReadTimeout(5000);
+        Scheduler.runAsync(this::fetch);
+    }
 
-                if (connection.getResponseCode() != 200) {
-                    plugin.getLogger().warning("Update check failed: HTTP " + connection.getResponseCode());
-                    return;
-                }
+    private void fetch() {
+        try {
+            final URL url = URI.create(apiUrl).toURL();
+            final HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestProperty("User-Agent", "EventCore-UpdateChecker");
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
 
-                try (var reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                    var json = JsonParser.parseReader(reader).getAsJsonObject();
-                    latestVer = normalize(json.get("tag_name").getAsString());
-                    downloadUrl = json.get("html_url").getAsString();
-                    hasUpdate = compare(currentVer, latestVer) < 0;
-
-                    if (EventCore.getInstance().getConfig().getBoolean("Settings.Updates.LogInConsole")) {
-                        Bukkit.getScheduler().runTask(plugin, this::log);
-                    }
-                }
-            } catch (Exception exception) {
-                EventCore.LOGGER.warn("Failed to check for updates: {}", exception.getMessage());
+            if (connection.getResponseCode() != 200) {
+                plugin.getLogger().warning("Update check failed: HTTP " + connection.getResponseCode());
+                return;
             }
-        });
+
+            try (var reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                var json = JsonParser.parseReader(reader).getAsJsonObject();
+                latestVer = normalize(json.get("tag_name").getAsString());
+                downloadUrl = json.get("html_url").getAsString();
+                hasUpdate = compare(currentVer, latestVer) < 0;
+
+                if (ConfigCache.updatesLogInConsole) {
+                    Scheduler.runSync(this::log);
+                }
+            }
+        } catch (Exception exception) {
+            EventCore.LOGGER.warn("Failed to check for updates: {}", exception.getMessage());
+        }
     }
 
     private void log() {
@@ -88,7 +93,6 @@ public class UpdateChecker {
         return Component.text("Click to download", NamedTextColor.GREEN, TextDecoration.UNDERLINED)
                 .hoverEvent(HoverEvent.showText(Component.text("Click to Open", NamedTextColor.GRAY)))
                 .clickEvent(ClickEvent.openUrl(downloadUrl));
-
     }
 
     private String normalize(String v) {
@@ -101,8 +105,8 @@ public class UpdateChecker {
     }
 
     private int compare(String current, String latest) {
-        var curr = current.split("\\.");
-        var last = latest.split("\\.");
+        final String[] curr = current.split("\\.");
+        final String[] last = latest.split("\\.");
 
         for (int i = 0; i < Math.max(curr.length, last.length); i++) {
             int c = i < curr.length ? parse(curr[i]) : 0;

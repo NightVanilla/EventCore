@@ -3,6 +3,7 @@ package me.david.listener;
 import me.david.EventCore;
 import me.david.util.PlayerUtil;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -13,7 +14,11 @@ public class PlayerRespawnListener implements Listener {
     @EventHandler
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         final Player player = event.getPlayer();
-        event.setRespawnLocation(EventCore.getInstance().getMapManager().getSpawnLocation());
+
+        final Location spawn = EventCore.getInstance().getMapManager().getSpawnLocation();
+        if (spawn != null) {
+            event.setRespawnLocation(spawn);
+        }
         PlayerUtil.cleanPlayer(player);
         player.setGameMode(GameMode.SPECTATOR);
     }

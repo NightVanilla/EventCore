@@ -91,6 +91,14 @@ public class Scheduler {
         }
     }
 
+    public static void runAsync(@NotNull Runnable runnable) {
+        if (FOLIA) {
+            Bukkit.getAsyncScheduler().runNow(EventCore.getInstance(), (task) -> runnable.run());
+        } else {
+            Bukkit.getScheduler().runTaskAsynchronously(EventCore.getInstance(), runnable);
+        }
+    }
+
     @CanIgnoreReturnValue
     public static @NotNull TaskWrapper wait(@NotNull Runnable runnable, long delay) {
         final long safeDelay = Math.max(delay, 1);

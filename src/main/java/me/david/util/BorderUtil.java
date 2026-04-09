@@ -1,44 +1,63 @@
 package me.david.util;
 
 import me.david.EventCore;
+import me.david.manager.MapManager;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.WorldBorder;
 
 public class BorderUtil implements Runnable {
 
-    public static int borderDefault = 200;
-    public static double borderDamageBuffer = 0.0;
-    public static double borderDamageAmount = 0.2;
-    public static int lastOptimal = borderDefault;
-    public static boolean autoBorder = EventCore.getInstance().getConfig().getBoolean("Settings.WorldBorder.AutoBorder", false);
+    public static volatile int borderDefault = 200;
+    public static volatile double borderDamageBuffer = 0.0;
+    public static volatile double borderDamageAmount = 0.2;
+    public static volatile int lastOptimal = borderDefault;
+    public static volatile boolean autoBorder = false;
 
     public BorderUtil() {
-        borderDefault = EventCore.getInstance().getConfig().getInt("Settings.WorldBorder.DefaultSize", borderDefault);
-        borderDamageBuffer = EventCore.getInstance().getConfig().getDouble("Settings.WorldBorder.Damage.Buffer", borderDamageBuffer);
-        borderDamageAmount = EventCore.getInstance().getConfig().getDouble("Settings.WorldBorder.Damage.Amount", borderDamageAmount);
+        reload();
+    }
+
+    /** Refreshes cached border values from the backing configuration. */
+    public static void reload() {
+        var cfg = EventCore.getInstance().getConfig();
+        borderDefault = cfg.getInt("Settings.WorldBorder.DefaultSize", 200);
+        borderDamageBuffer = cfg.getDouble("Settings.WorldBorder.Damage.Buffer", 0.0);
+        borderDamageAmount = cfg.getDouble("Settings.WorldBorder.Damage.Amount", 0.2);
+        autoBorder = cfg.getBoolean("Settings.WorldBorder.AutoBorder", false);
         lastOptimal = borderDefault;
     }
 
     public static void setAutoBorder(boolean value) {
         autoBorder = value;
         EventCore.getInstance().getConfig().set("Settings.WorldBorder.AutoBorder", value);
-        EventCore.getInstance().saveConfig();
+        Scheduler.runAsync(EventCore.getInstance()::saveConfig);
     }
-
 
     @Override
     public void run() {
-        if (EventCore.getInstance().getGameManager().isRunning() && autoBorder) {
-            double current = EventCore.getInstance().getMapManager().getSpawnLocation().getWorld().getWorldBorder().getSize();
-            int optimal = getOptimalSize();
-            if (lastOptimal > optimal) {
-                lastOptimal = optimal;
-                Scheduler.runSync(() -> EventCore.getInstance().getMapManager().getSpawnLocation().getWorld().getWorldBorder().setSize(optimal, (long) (current - optimal)));
-            }
+        if (!autoBorder) return;
+        if (!EventCore.getInstance().getGameManager().isRunning()) return;
+
+        final MapManager mapManager = EventCore.getInstance().getMapManager();
+        final Location spawn = mapManager.getSpawnLocation();
+        if (spawn == null) return;
+        final World world = spawn.getWorld();
+        if (world == null) return;
+
+        final WorldBorder border = world.getWorldBorder();
+        final double current = border.getSize();
+        final int optimal = getOptimalSize();
+        if (lastOptimal > optimal) {
+            lastOptimal = optimal;
+            Scheduler.runSync(() -> border.setSize(optimal, (long) (current - optimal)));
         }
     }
 
     private int getOptimalSize() {
-        int optimal = (int) (((Math.pow(PlayerUtil.getAlive(), 2)) / 60 + 4 + 0.6 * PlayerUtil.getAlive()) * 2);
-        return Math.min(200, optimal);
+        final int alive = PlayerUtil.getAlive();
+        final int optimal = (int) (((Math.pow(alive, 2)) / 60 + 4 + 0.6 * alive) * 2);
+        return Math.min(borderDefault, optimal);
     }
 
 }

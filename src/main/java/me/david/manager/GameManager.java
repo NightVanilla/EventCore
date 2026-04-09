@@ -7,20 +7,25 @@ import me.david.api.events.game.GameStopEvent;
 import me.david.api.events.game.GameTimerTickEvent;
 import me.david.api.events.game.InGameTimerTickEvent;
 import me.david.util.BorderUtil;
+import me.david.util.ConfigCache;
 import me.david.util.MessageUtil;
 import me.david.util.PlayerUtil;
 import me.david.util.Scheduler;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
-import org.bukkit.*;
+import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
+import org.bukkit.GameMode;
+import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @Getter
 public class GameManager {
 
-    private boolean running = false;
+    private volatile boolean running = false;
     private volatile boolean timerRunning = false;
 
     private Scheduler.TaskWrapper startTask;
@@ -28,7 +33,7 @@ public class GameManager {
     private Scheduler.TaskWrapper autoDropTask;
     private Scheduler.TaskWrapper timerTask;
 
-    private AtomicInteger timer;
+    private int timer;
     private long inGameTimer;
     private boolean autoDropped = false;
 
@@ -40,78 +45,18 @@ public class GameManager {
         autoDropped = false;
         timerRunning = true;
 
-        timer = new AtomicInteger(EventCore.getInstance().getConfig().getInt("Messages.StartTimer.Timer", 5));
+        timer = ConfigCache.startTimerSeconds;
 
-        GameStartEvent gameStartEvent = new GameStartEvent(timer.get());
+        final GameStartEvent gameStartEvent = new GameStartEvent(timer);
         Bukkit.getPluginManager().callEvent(gameStartEvent);
-
         if (gameStartEvent.isCancelled()) {
             timerRunning = false;
             return;
         }
 
-        startTask = Scheduler.timer(() -> {
-            if (!timerRunning || running) return;
+        startTask = Scheduler.timer(this::tickStart, 0, 20);
 
-            int current = timer.get();
-
-            Bukkit.getPluginManager().callEvent(new GameTimerTickEvent(current));
-
-            if (current > 0) {
-                String color = EventCore.getInstance().getConfig().getString("Messages.StartTimer.Colors." + current + "sec", "");
-                Component prefix = MessageUtil.getPrefix();
-                var replacements = Map.of(
-                        "%timer%", MessageUtil.translateColorCodes(color + current + "§7"),
-                        "%prefix%", prefix
-                );
-                Component message = prefix.append(MessageUtil.format("Messages.StartTimer.Message", replacements));
-                Title title = Title.title(
-                        MessageUtil.format("Messages.StartTimer.Title", replacements),
-                        MessageUtil.format("Messages.StartTimer.SubTitle", replacements)
-                );
-                for (Player player : Bukkit.getOnlinePlayers()) {
-                    player.sendMessage(message);
-                    player.showTitle(title);
-                    player.playSound(player.getLocation(), Sound.ENTITY_CHICKEN_EGG, 5, 5);
-                }
-                timer.decrementAndGet();
-            } else {
-                Component message = MessageUtil.getPrefix().append(MessageUtil.get("Messages.Start.Message"));
-                Title title = Title.title(
-                        MessageUtil.get("Messages.Start.Title"),
-                        MessageUtil.get("Messages.Start.SubTitle")
-                );
-                for (Player player : Bukkit.getOnlinePlayers()) {
-                    player.sendMessage(message);
-                    player.showTitle(title);
-                    player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 5, 5);
-                }
-
-                for (World world : Bukkit.getWorlds()) {
-                    world.setDifficulty(Difficulty.HARD);
-                }
-
-                if (EventCore.getInstance().getConfig().getBoolean("Settings.IngameTimer.Enabled")
-                        && !EventCore.getInstance().getConfig().getBoolean("Messages.Actionbar.Enabled")) {
-                    startInGameTimer();
-                }
-
-                EventCore.getInstance().getConfig().getStringList("Settings.Start.CustomCommands")
-                        .forEach(command -> Scheduler.dispatchCommand(
-                                () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1)))
-                        );
-
-                running = true;
-                timerRunning = false;
-
-                if (startTask != null) {
-                    startTask.cancel();
-                    startTask = null;
-                }
-            }
-        }, 0, 20);
-
-        if (EventCore.getInstance().getConfig().getBoolean("Settings.AutoStop1Player")) {
+        if (ConfigCache.autoStop1Player) {
             autoStopTask = Scheduler.timer(() -> {
                 if (running && PlayerUtil.getAlive() == 1) {
                     running = false;
@@ -126,9 +71,10 @@ public class GameManager {
             }, 0, 20);
         }
 
-        if (EventCore.getInstance().getConfig().getBoolean("Settings.DropOnPlayerCount.Enabled")) {
+        if (ConfigCache.dropOnPlayerCountEnabled) {
+            final long dropThreshold = ConfigCache.dropOnPlayerCount;
             autoDropTask = Scheduler.timer(() -> {
-                if (running && PlayerUtil.getAlive() <= EventCore.getInstance().getConfig().getLong("Settings.DropOnPlayerCount.Count") && !autoDropped) {
+                if (running && !autoDropped && PlayerUtil.getAlive() <= dropThreshold) {
                     autoDropped = true;
                     EventCore.getInstance().getMapManager().drop();
                 }
@@ -136,28 +82,88 @@ public class GameManager {
         }
     }
 
-    public void stop(final String winner) {
-        GameStopEvent gameStopEvent = new GameStopEvent(winner);
-        Bukkit.getPluginManager().callEvent(gameStopEvent);
+    private void tickStart() {
+        if (!timerRunning || running) return;
 
+        final int current = timer;
+        Bukkit.getPluginManager().callEvent(new GameTimerTickEvent(current));
+
+        final Component prefix = MessageUtil.getPrefix();
+        if (current > 0) {
+            final String color = EventCore.getInstance().getConfig()
+                    .getString("Messages.StartTimer.Colors." + current + "sec", "");
+            final Map<String, Component> replacements = Map.of(
+                    "%timer%", MessageUtil.translateColorCodes(color + current + "§7"),
+                    "%prefix%", prefix
+            );
+            final Component message = prefix.append(MessageUtil.format("Messages.StartTimer.Message", replacements));
+            final Title title = Title.title(
+                    MessageUtil.format("Messages.StartTimer.Title", replacements),
+                    MessageUtil.format("Messages.StartTimer.SubTitle", replacements)
+            );
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                player.sendMessage(message);
+                player.showTitle(title);
+                player.playSound(player.getLocation(), Sound.ENTITY_CHICKEN_EGG, 5, 5);
+            }
+            timer = current - 1;
+            return;
+        }
+
+        final Component message = prefix.append(MessageUtil.get("Messages.Start.Message"));
+        final Title title = Title.title(
+                MessageUtil.get("Messages.Start.Title"),
+                MessageUtil.get("Messages.Start.SubTitle")
+        );
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            player.sendMessage(message);
+            player.showTitle(title);
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 5, 5);
+        }
+
+        for (World world : Bukkit.getWorlds()) {
+            world.setDifficulty(Difficulty.HARD);
+        }
+
+        if (ConfigCache.ingameTimerEnabled && !ConfigCache.actionBarEnabled) {
+            startInGameTimer();
+        }
+
+        for (String command : ConfigCache.startCustomCommands) {
+            Scheduler.dispatchCommand(() ->
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1)));
+        }
+
+        running = true;
+        timerRunning = false;
+
+        if (startTask != null) {
+            startTask.cancel();
+            startTask = null;
+        }
+    }
+
+    public void stop(final String winner) {
+        final GameStopEvent gameStopEvent = new GameStopEvent(winner);
+        Bukkit.getPluginManager().callEvent(gameStopEvent);
         if (gameStopEvent.isCancelled()) {
             return;
         }
 
         running = false;
         timerRunning = false;
-        BorderUtil.lastOptimal = 200;
+        BorderUtil.lastOptimal = BorderUtil.borderDefault;
 
         stopInGameTimer();
         stopAllTimers();
 
-        Component prefix = MessageUtil.getPrefix();
-        var replacements = Map.of(
+        final Component prefix = MessageUtil.getPrefix();
+        final Map<String, Component> replacements = Map.of(
                 "%winner%", MessageUtil.translateColorCodes(winner),
                 "%prefix%", prefix
         );
-        Component stopMessage = prefix.append(MessageUtil.format("Messages.Stop.Message", replacements));
-        Title stopTitle = Title.title(
+        final Component stopMessage = prefix.append(MessageUtil.format("Messages.Stop.Message", replacements));
+        final Title stopTitle = Title.title(
                 MessageUtil.format("Messages.Stop.Title", replacements),
                 MessageUtil.format("Messages.Stop.SubTitle", replacements)
         );
@@ -174,12 +180,12 @@ public class GameManager {
             world.getWorldBorder().setSize(BorderUtil.borderDefault);
         }
 
-        EventCore.getInstance().getConfig().getStringList("Settings.Stop.CustomCommands")
-                .forEach(cmd -> Scheduler.dispatchCommand(
-                        () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.substring(1)))
-                );
+        for (String command : ConfigCache.stopCustomCommands) {
+            Scheduler.dispatchCommand(() ->
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1)));
+        }
 
-        if (EventCore.getInstance().getConfig().getBoolean("Settings.MapReset.AutoReset")) {
+        if (ConfigCache.autoMapReset) {
             EventCore.getInstance().getMapManager().reset();
         }
     }
@@ -197,11 +203,14 @@ public class GameManager {
 
             Bukkit.getPluginManager().callEvent(new InGameTimerTickEvent(inGameTimer));
 
-            String raw = EventCore.getInstance().getConfig().getString("Settings.IngameTimer.Format", "hh:mm:ss")
-                    .replace("hh", String.format("%02d", (inGameTimer / 3600)))
-                    .replace("mm", String.format("%02d", ((inGameTimer % 3600) / 60)))
-                    .replace("ss", String.format("%02d", (inGameTimer % 60)));
-            Component actionBar = MessageUtil.translateColorCodes(raw);
+            final long hours = inGameTimer / 3600;
+            final long minutes = (inGameTimer % 3600) / 60;
+            final long seconds = inGameTimer % 60;
+            final String raw = ConfigCache.ingameTimerFormat
+                    .replace("hh", String.format("%02d", hours))
+                    .replace("mm", String.format("%02d", minutes))
+                    .replace("ss", String.format("%02d", seconds));
+            final Component actionBar = MessageUtil.translateColorCodes(raw);
 
             for (Player player : Bukkit.getOnlinePlayers()) {
                 player.sendActionBar(actionBar);
