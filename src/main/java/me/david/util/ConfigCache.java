@@ -2,8 +2,10 @@ package me.david.util;
 
 import lombok.experimental.UtilityClass;
 import me.david.EventCore;
+import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -46,6 +48,11 @@ public class ConfigCache {
     public boolean playerDeathMessageEnabled;
     public int startTimerSeconds;
     public boolean announcementTitleEnabled;
+    /** Index = seconds remaining, value = color prefix string for that step (may be empty). */
+    public List<String> startTimerColors = List.of();
+
+    // PlaceholderAPI availability, re-checked on reload to track the plugin's state
+    public boolean papiAvailable;
 
     // Settings.Updates.*
     public boolean updatesNotifyOnJoin;
@@ -105,6 +112,17 @@ public class ConfigCache {
         startTimerSeconds = cfg.getInt("Messages.StartTimer.Timer", 5);
         announcementTitleEnabled = cfg.getBoolean("Messages.AnnoucementCommand.Title.Enabled", true);
 
+        // Preload every "<seconds>sec" color so the per-tick hot path stops touching
+        // the config entirely. Slot 0 is unused (the zero-second tick skips into the
+        // start-message branch), slots 1..startTimerSeconds hold the configured colors.
+        final List<String> colors = new ArrayList<>(startTimerSeconds + 1);
+        for (int i = 0; i <= startTimerSeconds; i++) {
+            colors.add(cfg.getString("Messages.StartTimer.Colors." + i + "sec", ""));
+        }
+        startTimerColors = List.copyOf(colors);
+
+        papiAvailable = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI");
+
         updatesNotifyOnJoin = cfg.getBoolean("Settings.Updates.NotifyOnJoin", true);
         updatesLogInConsole = cfg.getBoolean("Settings.Updates.LogInConsole", false);
 
@@ -125,5 +143,8 @@ public class ConfigCache {
         mapResetCommands = List.copyOf(cfg.getStringList("Settings.MapReset.Commands"));
         startCustomCommands = List.copyOf(cfg.getStringList("Settings.Start.CustomCommands"));
         stopCustomCommands = List.copyOf(cfg.getStringList("Settings.Stop.CustomCommands"));
+
+        // Drop memoized Components so callers re-read the new values on next access.
+        MessageUtil.invalidatePrefix();
     }
 }

@@ -99,6 +99,7 @@ public class EventCore extends JavaPlugin {
         }
     }
 
+    @SuppressWarnings("removal") // GameRule.ANNOUNCE_ADVANCEMENTS is still the only API to toggle this
     private void applyWorldDefaults() {
         final Location spawn = mapManager.getSpawnLocation();
         if (spawn == null) return;
@@ -114,7 +115,7 @@ public class EventCore extends JavaPlugin {
 
     private void tickActionBar() {
         final String raw = ConfigCache.actionBarMessage;
-        final boolean papiAvailable = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI");
+        final boolean papiAvailable = ConfigCache.papiAvailable;
         for (Player player : Bukkit.getOnlinePlayers()) {
             final String parsed = papiAvailable ? PlaceholderAPI.setPlaceholders(player, raw) : raw;
             player.sendActionBar(MessageUtil.translateColorCodes(parsed));

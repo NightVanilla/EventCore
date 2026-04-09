@@ -72,7 +72,7 @@ tasks {
     // 1.17           = Java 16
     // 1.18 - 1.20.4  = Java 17
     // 1-20.5+        = Java 21
-    val version = "1.21.8"
+    val version = "1.21.11"
     val javaVersion = JavaLanguageVersion.of(21)
 
     val jvmArgsExternal = listOf(
@@ -82,27 +82,12 @@ tasks {
     val sharedPlugins = runPaper.downloadPluginsSpec {
         url("https://github.com/ViaVersion/ViaVersion/releases/download/5.8.1/ViaVersion-5.8.1.jar")
         url("https://github.com/ViaVersion/ViaBackwards/releases/download/5.8.1/ViaBackwards-5.8.1.jar")
-        url("https://ci.athion.net/job/FastAsyncWorldEdit/1214/artifact/artifacts/FastAsyncWorldEdit-Bukkit-2.14.1-SNAPSHOT-1214.jar") // Not folia compatible
+        url("https://ci.athion.net/job/FastAsyncWorldEdit/1214/artifact/artifacts/FastAsyncWorldEdit-Bukkit-2.14.1-SNAPSHOT-1214.jar")
     }
 
     runServer {
         minecraftVersion(version)
         runDirectory = rootDir.resolve("run/paper/$version")
-
-        javaLauncher = project.javaToolchains.launcherFor {
-            languageVersion = javaVersion
-        }
-
-        downloadPlugins {
-            from(sharedPlugins)
-        }
-
-        jvmArgs = jvmArgsExternal
-    }
-
-    runPaper.folia.registerTask {
-        minecraftVersion(version)
-        runDirectory = rootDir.resolve("run/folia/$version")
 
         javaLauncher = project.javaToolchains.launcherFor {
             languageVersion = javaVersion

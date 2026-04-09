@@ -31,7 +31,7 @@ public class HostUtil {
         final String rawCommand = ConfigCache.hostRankJoinCommand;
         if (rawCommand != null && !rawCommand.isEmpty()) {
             final String command = rawCommand.replace("%player%", player.getName());
-            Scheduler.dispatchCommand(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command));
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
         }
         host.add(player.getUniqueId());
     }
@@ -44,7 +44,7 @@ public class HostUtil {
         final String rawCommand = ConfigCache.hostRankQuitCommand;
         if (rawCommand != null && !rawCommand.isEmpty()) {
             final String command = rawCommand.replace("%player%", player.getName());
-            Scheduler.dispatchCommand(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command));
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
         }
     }
 }

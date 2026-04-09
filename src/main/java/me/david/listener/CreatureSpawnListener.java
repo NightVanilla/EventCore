@@ -1,6 +1,7 @@
 package me.david.listener;
 
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 
@@ -18,7 +19,7 @@ public class CreatureSpawnListener implements Listener {
             CreatureSpawnEvent.SpawnReason.ENDER_PEARL
     );
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCreatureSpawn(CreatureSpawnEvent event) {
         if (BLOCKED.contains(event.getSpawnReason())) {
             event.setCancelled(true);

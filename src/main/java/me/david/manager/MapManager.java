@@ -92,15 +92,14 @@ public class MapManager {
         final Location edgeMax = spawn.clone().add(halfExtent, 0, halfExtent);
         final String worldName = world.getName();
 
-        Scheduler.dispatchCommand(() -> {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "/world " + worldName);
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "/pos1 " + edgeMin.getBlockX() + ",-63," + edgeMin.getBlockZ());
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "/pos2 " + edgeMax.getBlockX() + ",350," + edgeMax.getBlockZ());
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "/set 0");
-            for (String command : ConfigCache.dropCustomCommands) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1));
-            }
-        });
+        final var console = Bukkit.getConsoleSender();
+        Bukkit.dispatchCommand(console, "/world " + worldName);
+        Bukkit.dispatchCommand(console, "/pos1 " + edgeMin.getBlockX() + ",-63," + edgeMin.getBlockZ());
+        Bukkit.dispatchCommand(console, "/pos2 " + edgeMax.getBlockX() + ",350," + edgeMax.getBlockZ());
+        Bukkit.dispatchCommand(console, "/set 0");
+        for (String command : ConfigCache.dropCustomCommands) {
+            Bukkit.dispatchCommand(console, command.substring(1));
+        }
     }
 
     public void reset() {
@@ -110,11 +109,10 @@ public class MapManager {
             return;
         }
 
-        Scheduler.dispatchCommand(() -> {
-            for (String command : ConfigCache.mapResetCommands) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1));
-            }
-        });
+        final var console = Bukkit.getConsoleSender();
+        for (String command : ConfigCache.mapResetCommands) {
+            Bukkit.dispatchCommand(console, command.substring(1));
+        }
     }
 
 }

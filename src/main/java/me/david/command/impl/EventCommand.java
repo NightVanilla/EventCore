@@ -5,7 +5,6 @@ import me.david.command.BukkitCommand;
 import me.david.util.BorderUtil;
 import me.david.util.ConfigCache;
 import me.david.util.MessageUtil;
-import me.david.util.Scheduler;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -14,10 +13,15 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 public class EventCommand extends BukkitCommand {
+
+    private static final List<String> SUBCOMMANDS = List.of(
+            "start", "stop", "drop", "reset", "autoBorder",
+            "kickspec", "kickall", "clearall", "setSpawn", "reload"
+    );
+    private static final List<String> AUTO_BORDER_OPTIONS = List.of("on", "off");
 
     private final EventCore plugin;
 
@@ -26,17 +30,13 @@ public class EventCommand extends BukkitCommand {
         this.plugin = plugin;
     }
 
-    private String getSoftware() {
-        return Scheduler.isFOLIA() ? "Folia" : "PaperMC";
-    }
-
     @Override
     public void onCommand(CommandSender sender, String label, String[] args) {
         if (!(sender instanceof final Player player)) return;
 
         if (args.length == 0) {
             player.sendMessage(" ");
-            player.sendMessage(MessageUtil.getPrefix().append(MessageUtil.translateColorCodes("§7Running §aEventCore §7v" + plugin.getPluginMeta().getVersion() + " §7on §a" + getSoftware())));
+            player.sendMessage(MessageUtil.getPrefix().append(MessageUtil.translateColorCodes("§7Running §aEventCore §7v" + plugin.getPluginMeta().getVersion() + " §7on §aPaperMC")));
             player.sendMessage(MessageUtil.getPrefix().append(MessageUtil.translateColorCodes("§7Download at §ahttps://github.com/VertrauterDavid")));
             player.sendMessage(" ");
         }
@@ -174,19 +174,18 @@ public class EventCommand extends BukkitCommand {
 
         if (args.length == 2) {
             if (args[0].equalsIgnoreCase("stop")) {
-                list.addAll(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+                for (Player online : Bukkit.getOnlinePlayers()) {
+                    list.add(online.getName());
+                }
+            } else if (args[0].equalsIgnoreCase("autoBorder")) {
+                list.addAll(AUTO_BORDER_OPTIONS);
             }
-
-            if (args[0].equalsIgnoreCase("autoBorder")) {
-                list.addAll(Arrays.asList("on", "off"));
-            }
+        } else if (args.length == 1) {
+            list.addAll(SUBCOMMANDS);
         }
 
-        if (args.length == 1) {
-            list.addAll(Arrays.asList("start", "stop", "drop", "reset", "autoBorder", "kickspec", "kickall", "clearall", "setSpawn", "reload"));
-        }
-
-        return list.stream().filter(content -> content.toLowerCase().startsWith(args[args.length - 1].toLowerCase())).sorted().toList();
+        final String prefix = args[args.length - 1].toLowerCase();
+        return list.stream().filter(content -> content.toLowerCase().startsWith(prefix)).sorted().toList();
     }
 
 }

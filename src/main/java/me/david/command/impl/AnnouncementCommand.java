@@ -17,11 +17,8 @@ import java.util.Map;
 
 public class AnnouncementCommand extends BukkitCommand {
 
-    private final EventCore plugin;
-
     public AnnouncementCommand(EventCore plugin) {
         super("annoucement", "event.command.annoucement", "announce");
-        this.plugin = plugin;
     }
 
     @Override

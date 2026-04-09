@@ -16,12 +16,24 @@ public class MessageUtil {
 
     private static final Pattern HEX_PATTERN = Pattern.compile("&#([A-Fa-f0-9]{6})");
 
+    private volatile Component cachedPrefix;
+
     public Component get(@NotNull String key) {
         return translateColorCodes(EventCore.getInstance().getConfig().getString(key, ""));
     }
 
     public Component getPrefix() {
-        return translateColorCodes(EventCore.getInstance().getConfig().getString("Messages.Prefix", ""));
+        Component local = cachedPrefix;
+        if (local == null) {
+            local = translateColorCodes(EventCore.getInstance().getConfig().getString("Messages.Prefix", ""));
+            cachedPrefix = local;
+        }
+        return local;
+    }
+
+    /** Invalidate the cached prefix so the next call re-reads from config. */
+    public void invalidatePrefix() {
+        cachedPrefix = null;
     }
 
     public @NotNull Component format(@NotNull String key, @NotNull Map<String, ? extends ComponentLike> replacements) {

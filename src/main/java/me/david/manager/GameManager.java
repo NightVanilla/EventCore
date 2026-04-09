@@ -19,7 +19,9 @@ import org.bukkit.GameMode;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
 
+import java.util.List;
 import java.util.Map;
 
 @Getter
@@ -28,10 +30,10 @@ public class GameManager {
     private volatile boolean running = false;
     private volatile boolean timerRunning = false;
 
-    private Scheduler.TaskWrapper startTask;
-    private Scheduler.TaskWrapper autoStopTask;
-    private Scheduler.TaskWrapper autoDropTask;
-    private Scheduler.TaskWrapper timerTask;
+    private BukkitTask startTask;
+    private BukkitTask autoStopTask;
+    private BukkitTask autoDropTask;
+    private BukkitTask timerTask;
 
     private int timer;
     private long inGameTimer;
@@ -90,8 +92,8 @@ public class GameManager {
 
         final Component prefix = MessageUtil.getPrefix();
         if (current > 0) {
-            final String color = EventCore.getInstance().getConfig()
-                    .getString("Messages.StartTimer.Colors." + current + "sec", "");
+            final List<String> colors = ConfigCache.startTimerColors;
+            final String color = current < colors.size() ? colors.get(current) : "";
             final Map<String, Component> replacements = Map.of(
                     "%timer%", MessageUtil.translateColorCodes(color + current + "§7"),
                     "%prefix%", prefix
@@ -130,8 +132,7 @@ public class GameManager {
         }
 
         for (String command : ConfigCache.startCustomCommands) {
-            Scheduler.dispatchCommand(() ->
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1)));
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1));
         }
 
         running = true;
@@ -181,8 +182,7 @@ public class GameManager {
         }
 
         for (String command : ConfigCache.stopCustomCommands) {
-            Scheduler.dispatchCommand(() ->
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1)));
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command.substring(1));
         }
 
         if (ConfigCache.autoMapReset) {

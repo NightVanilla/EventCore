@@ -50,7 +50,11 @@ public class BorderUtil implements Runnable {
         final int optimal = getOptimalSize();
         if (lastOptimal > optimal) {
             lastOptimal = optimal;
-            Scheduler.runSync(() -> border.setSize(optimal, (long) (current - optimal)));
+            // changeSize lerps the border from the current value to the target over
+            // the given number of seconds – this is the non-deprecated replacement
+            // for the old {@code setSize(double, long)} overload.
+            final long shrinkSeconds = (long) (current - optimal);
+            Scheduler.runSync(() -> border.changeSize(optimal, shrinkSeconds));
         }
     }
 
